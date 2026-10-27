@@ -8,16 +8,33 @@ using NPZ
 
 export euclidean_hc, robust_radius
 
+function certified_real_solutions(F, sols; verbose::Bool=false)
+    nfailed(sols) == 0 || error("Homotopy continuation failed: $(nfailed(sols)) unresolved paths; robustness is unknown.")
+
+    # Include singular endpoints: certify(F, sols) silently skips them by default.
+    candidates = solutions(sols; only_nonsingular=false)
+    certification = certify(F, candidates; show_progress=verbose)
+    certs = certificates(certification)
+    all(is_certified, certs) || error("Endpoint certification failed; robustness is unknown.")
+    all(c -> is_real(c) || is_complex(c), certs) ||
+        error("Endpoint reality could not be certified; robustness is unknown.")
+
+    realsols = [real.(solution_approximation(c)) for c in certs if is_real(c)]
+    isempty(realsols) && error("No certified real solutions found; robustness is unknown.")
+    return realsols
+end
+
 function euclidean_hc(f, x, xi::Vector{Float64}, lmbda, verbose::Bool=false)
     # `lmbda` is the Lagrange multiplier polyvar; created once per run by the
     # caller so we don't keep growing DynamicPolynomials' variable counter.
     L = sum((x .- xi) .^ 2) + lmbda * f
     ∇L = differentiate(L, [x; lmbda])
     F = System(∇L; variables=[x; lmbda])
-    sols = solve(F, show_progress=verbose)
+    sols = solve(F, show_progress=verbose, catch_interrupt=false)
 
-    # Get only real solutions
-    realsols = real_solutions(sols)
+    # Certify endpoints and their reality before using them as critical points.
+    # This validates the roots found, not mathematical completeness of the solve.
+    realsols = certified_real_solutions(F, sols; verbose=verbose)
 
     # Find the closest real solution
     min_distance = Inf
@@ -36,6 +53,8 @@ function euclidean_hc(f, x, xi::Vector{Float64}, lmbda, verbose::Bool=false)
             closest_idx = i
         end
     end
+
+    isfinite(min_distance) || error("No finite certified distance found; robustness is unknown.")
 
     if verbose
         # Report the closest solution

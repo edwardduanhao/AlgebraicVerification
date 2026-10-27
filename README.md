@@ -127,6 +127,11 @@ HC is fully reliable. With higher degrees the reported `min_dist` can become
 optimistic (the worker may miss real critical points). See the comment at
 the top of `examples/verification.py` for the tradeoff.
 
+The verifier certifies finite continuation endpoints and their real/non-real
+status before computing distances. Failed paths, uncertified endpoints, or no
+certified real roots raise an error (unknown robustness), never an infinite
+robustness radius. Endpoint certification does not prove that all roots were found.
+
 ## Benchmark
 
 A systematic sweep over `(hidden_dim, act_degree, epsilon)` with planted
@@ -149,6 +154,7 @@ Outputs land under `benchmark/results/<config>/`:
 
 ```bash
 pytest tests/ -v
+julia --project=. tests/test_hc_certification.jl
 ```
 
 The suite imports PyTorch in the test process *before* calling
