@@ -45,4 +45,8 @@ benchmark/results/
 *.jl.cov
 *.jl.*.cov
 *.jl.mem
-Manifest.toml
+
+# Local manuscript work, exported tables, and benchmark artifacts
+/output/
+/revision/
+.pytest_cache/

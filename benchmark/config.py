@@ -19,7 +19,7 @@ class BenchmarkConfig:
     bias: bool = True
     n_unverifiable: int = 10
     n_clean: int = 10
-    # Counterexample placement: ||delta_cex||_inf in [r * epsilon, epsilon]
+    # Counterexample placement: ||delta_cex||_2 in [r * epsilon, epsilon]
     r: float = 0.98
 
     @property
@@ -37,13 +37,8 @@ def generate_configs() -> List[BenchmarkConfig]:
     """Generate all 8 benchmark configurations."""
     configs = []
 
-    # Fixed parameters
-    # input_dim = 8
     input_dim = 12
     output_dim = 2
-
-    # Variable parameters
-    # hidden_dims_list = [[6], [10]]  # [8,6,2] and [8,10,2]
     hidden_dims_list = [[8], [16]]
     act_degrees = [2, 3]
     epsilons = [0.2, 0.5]
@@ -65,6 +60,15 @@ def generate_configs() -> List[BenchmarkConfig]:
         configs.append(config)
 
     return configs
+
+
+def table2_configs() -> List[BenchmarkConfig]:
+    """Manuscript settings, in the order used to assign training seeds."""
+    return [
+        BenchmarkConfig(f"arch8_{width}_2_deg{degree}_eps{epsilon}",
+                        8, [width], 2, degree, epsilon)
+        for width, degree, epsilon in product((6, 10), (2, 3), (0.2, 0.5))
+    ]
 
 
 # Pre-generated configurations for easy access

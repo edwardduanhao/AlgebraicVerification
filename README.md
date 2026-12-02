@@ -1,10 +1,10 @@
-# Algebraic Robustness Verification of Neural Networks
+# Robustness Verification of Polynomial Neural Networks
 
-Code accompanying the paper *Algebraic Robustness Verification of Neural Networks*.
+Code accompanying the paper *Robustness Verification of Polynomial Neural Networks*.
 
-The pipeline trains Polynomial Neural Networks (PNNs) in PyTorch and certifies
-robustness by computing the minimum Euclidean distance from a query point to
-the decision boundary via homotopy continuation in Julia
+The pipeline trains Polynomial Neural Networks (PNNs) in PyTorch and estimates
+the minimum Euclidean distance from a query point to the decision boundary
+via homotopy continuation in Julia
 ([HomotopyContinuation.jl](https://www.juliahomotopycontinuation.org/)). The
 Julia stage runs in an isolated worker subprocess, so it is safe to call from
 any Python process that has already imported PyTorch.
@@ -25,7 +25,7 @@ any Python process that has already imported PyTorch.
 ├── examples/                 # Paper figure reproductions
 │   ├── verification.py             # Figure 1 — Steiner Roman + 3D robust sphere
 │   ├── homotopy_continuation.py    # Figure 2 — cubic path tracking
-│   ├── kac_rice.py                 # Figure 5 — expected real zeros
+│   ├── kac_rice.py                 # Figure 6 — expected real zeros
 │   └── constraints/                # Boundary-degeneracy regularization experiments
 │       ├── xor_quadratic.py        #   projected SGD with det(M) = 0
 │       ├── xor_det_regularizer.py  #   det(M)² as a soft regularizer (λ sweep)
@@ -59,7 +59,7 @@ every call, so no further setup is needed.
 
 ## Quick Start
 
-Train a PNN, save it, and compute the certified robust radius around a query
+Train a PNN, save it, and estimate the robustness margin around a query
 point:
 
 ```python
@@ -88,8 +88,7 @@ print("robust radius:", results["min_dist"])     # e.g. [0.2284]
 print("closest boundary point:", results["closest_sol"])
 ```
 
-If `min_dist > epsilon` for a query point, the model is **certified robust**
-to any L2 perturbation of size ≤ `epsilon` around that point.
+If `min_dist > epsilon`, Algorithm 1 reports numerical robustness for that query. A formal certificate additionally requires complete coverage of candidate nearest points and a validated distance comparison.
 
 ### Subprocess isolation
 
@@ -107,9 +106,9 @@ is killed).
 
 | Figure | Command | Notes |
 |---|---|---|
-| Figure 1 — robust radius on Steiner Roman | `python examples/verification.py` | Trains a degree-2 PNN, certifies one query point, renders the 3D decision boundary + sphere |
+| Figure 1 — robust radius on Steiner Roman | `python examples/verification.py` | Trains a degree-2 PNN, estimates the boundary distance for one query, renders the 3D decision boundary + sphere |
 | Figure 2 — homotopy continuation paths | `python examples/homotopy_continuation.py` | Pure-Python predictor–corrector demo, no Julia required |
-| Figure 5 — Kac–Rice expected real zeros | `python examples/kac_rice.py` | Empirical vs. theoretical `d/√(2d−1)` |
+| Figure 6 — Kac–Rice expected real zeros | `python examples/kac_rice.py` | Empirical vs. theoretical `d/√(2d−1)` |
 | Constraint section — XOR + det(M) = 0 | `python examples/constraints/xor_quadratic.py` | Projected SGD vs. unconstrained Adam |
 | Constraint section — XOR + λ·det(M)² | `python examples/constraints/xor_det_regularizer.py` | λ ∈ {0, 1, 10, 100} sweep |
 | Constraint section — Sinusoid + det(A) = 0 | `python examples/constraints/sinusoid_det_constraint.py` | Projected SGD on a sinusoidal boundary |
@@ -119,42 +118,55 @@ any cwd.
 
 ### A note on reliability
 
-Polynomial activations of degree `d` over an `L`-layer network produce a
-decision boundary of degree `d^L`. HomotopyContinuation tracks ≈
-`(d^L)^(n+1)` paths for an `n`-input network, and the numerical conditioning
-degrades as that count grows. The paper figures use `act_degree = 2`, where
-HC is fully reliable. With higher degrees the reported `min_dist` can become
-optimistic (the worker may miss real critical points). See the comment at
-the top of `examples/verification.py` for the tradeoff.
-
 The verifier certifies finite continuation endpoints and their real/non-real
 status before computing distances. Failed paths, uncertified endpoints, or no
 certified real roots raise an error (unknown robustness), never an infinite
 robustness radius. Endpoint certification does not prove that all roots were found.
 
-## Benchmark
+## Manuscript benchmarks
 
-A systematic sweep over `(hidden_dim, act_degree, epsilon)` with planted
-counterexamples.
+Run these commands from the repository root. The Julia environment is pinned to
+the versions used in the experiments (Julia 1.12.5, HomotopyContinuation.jl
+2.22.4). The Table 2 rerun used PyTorch 2.14.0 on CPU and NumPy 2.4.6.
 
-```bash
-python -m benchmark.train                 # train all configs (default 5000 epochs)
-python -m benchmark.train --epochs 10000
+### Table 2 — planted counterexamples
 
-python -m benchmark.verify                # verify all trained models
+```sh
+run=benchmark/results/table2
+python -m benchmark.train_table2 "$run/models"
+julia --project=. --threads=8 benchmark/rerun_table2.jl "$run/models" "$run/verification"
+python -m benchmark.summarize_table2 "$run/models" "$run/verification"
 ```
 
-Outputs land under `benchmark/results/<config>/`:
+The training script regenerates the inputs from seeds 42–49 and fits the eight
+8-input networks with fixed monomial activations for 5,000 epochs. Each row has
+10 candidate planted pairs and 10 clean inputs. The summary checks which planted
+perturbations actually change the prediction inside the radius and independently
+validates falsification witnesses. It writes `table2.tex`, counts, input hashes,
+and per-query decisions under `$run/verification`. Use a fresh run directory
+when repeating the experiment.
 
-- `verification_results.json` per-config detailed results with per-instance timing
-- `verification_summary.csv` aggregate table across configs
-- `analysis/timing.npz` raw timing (model load, per-instance wall + compile, thread count)
+### Table 3 — runtime across architectures
+
+```sh
+run=benchmark/results/table3
+julia --project=. --startup-file=no --threads=1 benchmark/runtime_comparison.jl --output="$run"
+python benchmark/summarize_runtime.py "$run"
+```
+
+The driver defaults to six architectures, five models per architecture, and 20
+shared queries. The summary writes `runtime_table.tex` under `$run/summary`.
+See [the timing protocol](benchmark/RUNTIME_COMPARISON.md) for the measurement details.
+
+The general-purpose `python -m benchmark.train` and `python -m benchmark.verify`
+commands use the separate sweep configured in `benchmark/config.py`.
 
 ## Running tests
 
 ```bash
 pytest tests/ -v
 julia --project=. tests/test_hc_certification.jl
+julia --project=. tests/test_runtime_metrics.jl
 ```
 
 The suite imports PyTorch in the test process *before* calling

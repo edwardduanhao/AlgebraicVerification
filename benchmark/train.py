@@ -57,6 +57,7 @@ def train_model(
     margin: float = 0.01,
     seed: Optional[int] = None,
     verbose: bool = True,
+    trainable_activation: bool = True,
 ) -> PolynomialNeuralNetwork:
     """
     Train a polynomial neural network for the benchmark.
@@ -91,6 +92,7 @@ def train_model(
         homogeneous=config.homogeneous,
         bias=config.bias,
         s=0.1,  # Small initialization for stability
+        trainable=trainable_activation,
     )
 
     # Prepare data
